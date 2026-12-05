@@ -117,9 +117,32 @@ good / failure sample predictions (`results/sample_predictions/`).
 | player-shot-block | 18 | 0.526 | 0.556 | 0.541 | 0.501 | 0.371 |
 | **all** | **3107** | **0.679** | **0.664** | **0.671** | **0.673** | **0.496** |
 
-The common classes match their validation scores; the drop from validation (0.580) to
-test (0.496) comes from the rare action classes, which have only 8–18 test instances each.
-Speed on the RTX 5070 (batch 1, 1024 px): 12.3 ms inference, 15.6 ms total per image.
+Most classes stay close to their validation mAP@0.5:0.95 (e.g. player 0.832 vs 0.824,
+referee 0.848 vs 0.851, rim 0.685 vs 0.687); `number` is somewhat lower on test (0.582 vs
+0.623). The drop from validation (0.580) to test (0.496) comes almost entirely from three
+rare action classes with only 8–9 test instances each: `player-layup` (0.364 → 0.026),
+`player-fall` (0.590 → 0.133) and `player-screen` (0.353 → 0.184).
+Speed (batch 1, 1024 px, FP32, 100 test images, `results/speed.csv`): RTX 5070 12.3 ms
+inference / 15.6 ms total per image (~64 FPS); desktop CPU (Ryzen 7 9800X3D) 128.8 ms
+inference / 132.1 ms total (7.6 FPS), measured with `python src/evaluate_extra.py speed --device cpu`.
+
+**Leak-free test subset.** Roboflow split the data by frame, not by video clip: 3 of the 8
+test clips (51 of 169 test images, all `*-jump-shots` compilations) also have frames in the
+training split. To measure the effect, the same model and settings were evaluated once on
+the 5 test clips that do not occur in training (118 images, 2,170 objects):
+
+```bash
+python src/evaluate_extra.py clean --device 0   # writes results/metrics_test_clean_* and test_clean_info.json
+```
+
+| Test set | Images | P | R | F1 | mAP@0.5 | mAP@0.5:0.95 |
+|---|---|---|---|---|---|---|
+| Full test split | 169 | 0.679 | 0.664 | 0.671 | 0.673 | 0.496 |
+| Leak-free subset | 118 | 0.722 | 0.588 | 0.648 | 0.625 | 0.435 |
+
+The common classes are almost unchanged (player 0.824, referee 0.834, ball 0.583). Most of
+the drop is `player-jump-shot` (0.635 → 0.330): 19 of its 25 test instances come from the
+leaked clips, so its full-test score is optimistic.
 
 ## Demo (MacBook Air M2, live presentation)
 
