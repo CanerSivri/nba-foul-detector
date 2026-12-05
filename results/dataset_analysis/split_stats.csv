@@ -1,0 +1,5 @@
+split,images,instances,max_per_image,instances_per_image,share_of_images_%
+train,1043,18804,24,18.03,74.6
+valid,186,3146,23,16.91,13.3
+test,169,3107,23,18.38,12.1
+total,1398,25057,24,17.92,100.0

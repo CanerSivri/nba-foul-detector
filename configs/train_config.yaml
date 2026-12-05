@@ -1,0 +1,36 @@
+# Training configuration for src/train.py (Phase 3 baseline: YOLOv11s @ 640).
+#
+# Runs on: desktop (RTX 5070, device=0).
+# Every key except `model` is passed straight to Ultralytics `model.train()`.
+# Any value can be overridden from the command line, e.g.
+#   python src/train.py --imgsz 960 --name y11s_960_e100
+# Relative paths are resolved against the project root.
+
+# --- Model (transfer learning from COCO pre-trained weights) ---
+model: yolo11s.pt
+
+# --- Data ---
+data: datasets/basketball-player-detection-2-v9/data.yaml
+
+# --- Schedule ---
+epochs: 100
+patience: 20          # early stopping on validation fitness
+imgsz: 640
+batch: 16
+
+# --- Hardware ---
+device: 0             # CUDA GPU 0 (RTX 5070)
+workers: 4            # Windows DataLoader workers; lower to 2 or 0 if errors occur
+
+# --- Reproducibility ---
+seed: 42
+deterministic: true
+
+# --- Logging / output ---
+project: runs/detect
+name: y11s_640_e100
+exist_ok: false       # never overwrite an existing run by accident
+plots: true
+save: true
+
+# Augmentation, optimizer and learning rate: Ultralytics defaults (not set here).

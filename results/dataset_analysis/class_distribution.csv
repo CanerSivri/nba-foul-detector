@@ -1,0 +1,12 @@
+class,group,train,valid,test,total,share_%,imbalance_vs_max
+ball,Court object / official,973,166,151,1290,5.15,9.2
+number,Court object / official,4453,684,765,5902,23.55,2.0
+player,Ground / contact action,8863,1512,1450,11825,47.19,1.0
+player-dribble,Ground / contact action,415,97,77,589,2.35,20.1
+player-fall,Ground / contact action,64,7,8,79,0.32,149.7
+player-jump-shot,Airborne action,199,22,25,246,0.98,48.1
+player-layup,Airborne action,23,9,9,41,0.16,288.4
+player-screen,Ground / contact action,29,9,8,46,0.18,257.1
+player-shot-block,Airborne action,125,23,18,166,0.66,71.2
+referee,Court object / official,2656,453,433,3542,14.14,3.3
+rim,Court object / official,1004,164,163,1331,5.31,8.9

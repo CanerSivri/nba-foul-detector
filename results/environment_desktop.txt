@@ -1,0 +1,12 @@
+# Desktop training environment (recorded 2026-12-01)
+OS: Windows-11-10.0.26300-SP0
+CPU: AMD Ryzen 7 9800X3D
+GPU: NVIDIA GeForce RTX 5070 (11.9 GB), compute capability (12, 0), driver 621.40
+Python: 3.12.10
+torch: 2.11.0+cu128 (CUDA 12.8, cuDNN 91900)
+torchvision: 0.26.0+cu128
+ultralytics: 8.4.224
+roboflow: 1.7.4
+pandas: 3.1.2
+matplotlib: 3.11.2
+Dataset: roboflow-jvuqo/basketball-player-detection-2 v9, yolov11 export, 1043/186/169 images
