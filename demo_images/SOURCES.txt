@@ -1,0 +1,11 @@
+Demo images: 5 images from the TEST split of basketball-player-detection-2 (v9)
+by roboflow-jvuqo, Roboflow Universe, CC BY 4.0.
+https://universe.roboflow.com/roboflow-jvuqo/basketball-player-detection-2
+Never used for training or model selection. Chosen because the final model
+(weights/best.pt) detects every action in them correctly at conf 0.25.
+
+01_airborne_jump_shot.jpg          boston-celtics-new-york-knicks-game-2-jump-shots_mp4-0091_jpg.rf.1f619c984dee0e72325356658c7bd82d.jpg
+02_airborne_layup_shot_block.jpg   boston-celtics-vs-orlando-magic-game-1-q1-09_56-09_49_mp4-0025_jpg.rf.ceae59c02bdfa12ab8bfa00adb78addc.jpg
+03_airborne_jump_shot_vs_block.jpg golden-state-warriors-houston-rockets-game-3-jump-shots_mp4-0267_jpg.rf.a42178113cfb905b5e391dceb649b13b.jpg
+04_ground_player_fall.jpg          oklahoma-city-thunder-denver-nuggets-game-3-jump-shots_mp4-0087_jpg.rf.63766935340cac82256b1ef74067622d.jpg
+05_ground_screen_dribble.jpg       oklahoma-city-thunder-denver-nuggets-game-3-jump-shots_mp4-0001_jpg.rf.097b9f924452d99e2e3e08ecf3d53f6a.jpg
