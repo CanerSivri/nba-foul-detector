@@ -1,0 +1,4 @@
+group,classes,instances,precision,recall,f1,mAP50,mAP50_95
+Airborne action,3,52,0.4595,0.4797,0.4691,0.4661,0.3437
+Ground / contact action,4,1543,0.5718,0.5255,0.5303,0.538,0.432
+Court object / official,4,1512,0.95,0.9398,0.9448,0.9621,0.675

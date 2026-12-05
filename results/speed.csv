@@ -1,0 +1,2 @@
+device,imgsz,images,batch,preprocess_ms,inference_ms,postprocess_ms,total_ms,wall_ms_incl_io,fps
+NVIDIA GeForce RTX 5070,1024,100,1,2.33,12.35,0.95,15.63,19.6,63.98

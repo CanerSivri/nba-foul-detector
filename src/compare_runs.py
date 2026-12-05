@@ -8,7 +8,7 @@ validation split at the run's training imgsz, reads run_info.json (training time
 epochs) and results.csv (best epoch), and writes to --out (default results/):
   model_comparison.csv             overall metrics per run (+ `selected` column)
   model_comparison.tex             LaTeX table snippet for the report
-  model_comparison_per_class.csv   mAP@0.5 / mAP@0.5:0.95 for small objects and rare actions
+  model_comparison_per_class.csv   mAP@0.5 / mAP@0.5:0.95 for every class
   model_comparison_per_class.tex   LaTeX table snippet for the report
 
 Selection rule: highest validation mAP@0.5:0.95. If another run is within
@@ -29,8 +29,10 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA = PROJECT_ROOT / "datasets" / "basketball-player-detection-2-v9" / "data.yaml"
 DEFAULT_RUNS = ["y11s_640_e100", "y11s_640_e150", "y8s_640_e150", "y11s_1024_e150", "y11m_1024_e150"]
-DETAIL_CLASSES = ["ball", "number", "rim",  # small objects
-                  "player-fall", "player-screen", "player-layup", "player-shot-block", "player-dribble"]  # rare / weak actions
+# All 11 classes, ordered by group (CLAUDE.md section 4).
+DETAIL_CLASSES = ["ball", "number", "rim", "referee",                                   # court objects / officials
+                  "player", "player-dribble", "player-screen", "player-fall",          # ground / contact actions
+                  "player-jump-shot", "player-layup", "player-shot-block"]             # airborne actions
 
 
 def parse_args() -> argparse.Namespace:
@@ -121,7 +123,7 @@ def main() -> None:
     # Wide LaTeX table: one row per class, "mAP@0.5 / mAP@0.5:0.95" per run.
     wide = cdf.assign(cell=cdf["mAP50"].map("{:.3f}".format) + " / " + cdf["mAP50_95"].map("{:.3f}".format))
     wide = wide.pivot(index="class", columns="run", values="cell").reindex(DETAIL_CLASSES)[args.runs].reset_index()
-    wide_tex = to_latex(wide, "Validation mAP@0.5 / mAP@0.5:0.95 for small objects and rare actions.",
+    wide_tex = to_latex(wide, "Validation mAP@0.5 / mAP@0.5:0.95 for every class.",
                         "tab:model_comparison_per_class")
     wide_tex = wide_tex.replace("{table}", "{table*}")  # spans both IEEE columns (too wide for one)
     (args.out / "model_comparison_per_class.tex").write_text(wide_tex, encoding="utf-8")

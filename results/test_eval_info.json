@@ -1,0 +1,16 @@
+{
+  "weights": "weights\\best.pt",
+  "split": "test",
+  "test_images": 169,
+  "imgsz": 1024,
+  "conf": 0.001,
+  "iou": 0.6,
+  "sample_conf": 0.25,
+  "device": "NVIDIA GeForce RTX 5070",
+  "versions": {
+    "python": "3.12.10",
+    "torch": "2.11.0+cu128",
+    "cuda": "12.8",
+    "ultralytics": "8.4.224"
+  }
+}
