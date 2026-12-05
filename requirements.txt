@@ -1,7 +1,8 @@
 # PyTorch is installed separately per machine (see README.md):
 #   Desktop (RTX 5070, CUDA 12.8): pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 #   MacBook (Apple Silicon/MPS):   pip install torch torchvision
-ultralytics
+ultralytics==8.4.224      # pinned: same behavior on desktop and MacBook (e.g. NMS IoU default)
 roboflow
 pandas
 matplotlib
+gradio==6.33.0            # pinned; browser demo (src/gui_demo.py); not needed for training

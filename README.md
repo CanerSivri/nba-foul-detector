@@ -11,7 +11,8 @@ dataset (11 classes: player actions, ball, rim, referee, number).
 ## Repository layout
 
 ```
-src/        download_dataset.py, dataset_analysis.py, train.py, evaluate.py, demo.py
+src/        download_dataset.py, dataset_analysis.py, train.py, compare_runs.py,
+            evaluate.py, demo.py (CLI demo), gui_demo.py (browser demo)
 configs/    training configuration
 weights/    best.pt (final model for the demo)
 demo_images/  5 test-split images for the live demo
@@ -40,7 +41,7 @@ Inference only, no training. See [Demo](#demo-macbook-air-m2-live-presentation) 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install ultralytics
+pip install ultralytics==8.4.224 gradio==6.33.0
 ```
 
 ## Download the dataset
@@ -123,8 +124,9 @@ Speed on the RTX 5070 (batch 1, 1024 px): 12.3 ms inference, 15.6 ms total per i
 ## Demo (MacBook Air M2, live presentation)
 
 The demo runs fully offline: the final model (`weights/best.pt`, YOLOv11m trained at
-1024 px) and five test images (`demo_images/`) are in the repository. No GUI is needed;
-results are printed in the terminal, saved, and opened in Preview.
+1024 px) and five test images (`demo_images/`) are in the repository. There are two ways
+to run it: a local browser app (`src/gui_demo.py`, main option) and a command-line script
+(`src/demo.py`, fallback) that prints results in the terminal and opens them in Preview.
 
 ### One-time setup (do this while online, at least two days before the presentation)
 
@@ -132,15 +134,39 @@ results are printed in the terminal, saved, and opened in Preview.
 git clone <repo-url> && cd <repo-folder>
 python3 -m venv .venv
 source .venv/bin/activate
-pip install ultralytics              # also installs torch with Apple MPS support
+pip install ultralytics==8.4.224 gradio==6.33.0   # same versions as the desktop; ultralytics also installs torch with Apple MPS support
 python -c "import torch; print(torch.backends.mps.is_available())"   # expect True
 python src/demo.py --source demo_images/ --no-show                   # first run caches Arial.ttf
+python src/gui_demo.py                                               # check the browser app opens
 ```
 
 The first run must be online: Ultralytics downloads the `Arial.ttf` font used for box labels
 once and caches it. After that no network access is needed. Test once with Wi-Fi off.
 
-### Running the demo
+### GUI demo (main option for the presentation)
+
+`src/gui_demo.py` is a small Gradio web app that runs entirely on the laptop:
+
+```bash
+source .venv/bin/activate
+python src/gui_demo.py                       # opens http://127.0.0.1:7860 in the browser
+python src/gui_demo.py --device cpu          # if MPS causes problems
+python src/gui_demo.py --port 7861 --no-browser
+```
+
+- Upload an image, or click one of the five test-set examples from `demo_images/`.
+- The **confidence slider** (default 0.25) re-runs detection when released; NMS IoU is 0.5, as in `demo.py`.
+- The output shows the annotated image and a summary grouped as **Airborne actions**,
+  **Ground-contact actions** and **Court objects & officials** with counts, plus the
+  inference time and device.
+- Offline by design: served on `127.0.0.1` only (no public share link), Gradio analytics
+  disabled, system fonts only, model loaded once from `weights/best.pt`.
+- Options: `--weights` (default `weights/best.pt`), `--device` (default auto: CUDA > MPS > CPU),
+  `--examples` (default `demo_images/`), `--port` (default 7860), `--no-browser`.
+
+### Command-line demo (fallback)
+
+If the browser app fails, `src/demo.py` does the same in the terminal:
 
 ```bash
 source .venv/bin/activate
