@@ -35,6 +35,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--source", type=Path, required=True, help="image file or folder of images")
     p.add_argument("--conf", type=float, default=0.25, help="confidence threshold")
     p.add_argument("--imgsz", type=int, default=1024, help="inference size (final model was trained at 1024)")
+    # Set explicitly: the Ultralytics default changed between versions (0.7 -> 0.5), and the
+    # MacBook may install a different version than the desktop. 0.5 was checked on the demo images.
+    p.add_argument("--iou", type=float, default=0.5, help="NMS IoU threshold")
     p.add_argument("--device", default=None, help="override: 0 / cuda, mps, cpu (default: auto)")
     p.add_argument("--out", type=Path, default=PROJECT_ROOT / "demo_outputs")
     p.add_argument("--no-show", action="store_true", help="save only, do not open the result")
@@ -93,13 +96,13 @@ def main() -> None:
 
     from ultralytics import YOLO
 
-    print(f"Model: {args.weights}  |  device: {device}  |  imgsz: {args.imgsz}  |  conf: {args.conf}")
+    print(f"Model: {args.weights}  |  device: {device}  |  imgsz: {args.imgsz}  |  conf: {args.conf}  |  iou: {args.iou}")
     model = YOLO(args.weights)
     model.predict(images[0], imgsz=args.imgsz, device=device, verbose=False)  # warm-up (not timed)
 
     for img in images:
         t0 = time.perf_counter()
-        result = model.predict(img, imgsz=args.imgsz, conf=args.conf, device=device, verbose=False)[0]
+        result = model.predict(img, imgsz=args.imgsz, conf=args.conf, iou=args.iou, device=device, verbose=False)[0]
         elapsed = (time.perf_counter() - t0) * 1000
         out_path = args.out / f"{img.stem}_pred.jpg"
         result.save(filename=str(out_path))

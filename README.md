@@ -54,13 +54,71 @@ python src/download_dataset.py
 
 This creates `datasets/basketball-player-detection-2-<version>/` with `train/`, `valid/`, `test/` and `data.yaml`.
 
-## Training
+## Training (desktop GPU)
 
-TODO (`src/train.py`)
+`src/train.py` reads `configs/train_config.yaml` (YOLOv11s, imgsz 640, 100 epochs,
+patience 20, batch 16, seed 42, deterministic, COCO pre-trained weights, default
+augmentations). Any setting can be overridden on the command line. Each run is saved to
+`runs/detect/<name>/` together with a `run_info.json` (package versions, GPU, settings,
+training time).
 
-## Evaluation
+```powershell
+python src/train.py                                                    # baseline (config as is)
+python src/train.py --epochs 150 --patience 50 --name y11s_640_e150
+python src/train.py --epochs 150 --patience 50 --imgsz 1024 --batch 8 --name y11s_1024_e150
+python src/train.py --epochs 150 --patience 50 --model yolov8s.pt --name y8s_640_e150
+python src/train.py --epochs 150 --patience 50 --model yolo11m.pt --imgsz 1024 --batch 8 --name y11m_1024_e150   # final
+```
 
-TODO (`src/evaluate.py`, test split only)
+Runs were compared on the **validation** split only (`src/compare_runs.py`, which writes
+`results/model_comparison*.csv/.tex`). Final model: highest validation mAP@0.5:0.95.
+
+| Run | Params | Train time (RTX 5070) | Val mAP@0.5 | Val mAP@0.5:0.95 |
+|---|---|---|---|---|
+| y11s_640_e100 (baseline) | 9.4M | 9.4 min | 0.688 | 0.481 |
+| y11s_640_e150 | 9.4M | 16.2 min | 0.698 | 0.482 |
+| y8s_640_e150 | 11.1M | 12.0 min | 0.674 | 0.480 |
+| y11s_1024_e150 | 9.4M | 22.6 min | 0.753 | 0.535 |
+| **y11m_1024_e150 (final)** | 20.1M | 59.9 min | **0.797** | **0.580** |
+
+The final weights are copied to `weights/best.pt`:
+
+```powershell
+Copy-Item runs/detect/y11m_1024_e150/weights/best.pt weights/best.pt
+```
+
+## Evaluation (test split, run once)
+
+```powershell
+python src/evaluate.py --weights weights/best.pt --imgsz 1024 --device 0
+```
+
+The test split (169 images, 3,107 objects) was never used for training or model
+selection. `evaluate.py` uses conf 0.001 and NMS IoU 0.6 and writes to `results/`:
+per-class / overall / per-group metrics (`metrics_*.csv` + `.tex`), the normalized
+confusion matrix, PR / F1 / P / R curves, inference speed, per-image statistics and
+good / failure sample predictions (`results/sample_predictions/`).
+
+**Test results (final model, YOLOv11m @ 1024):**
+
+| Class | Instances | P | R | F1 | mAP@0.5 | mAP@0.5:0.95 |
+|---|---|---|---|---|---|---|
+| ball | 151 | 0.909 | 0.868 | 0.888 | 0.916 | 0.584 |
+| number | 765 | 0.916 | 0.916 | 0.916 | 0.946 | 0.582 |
+| rim | 163 | 0.996 | 1.000 | 0.998 | 1.000 | 0.685 |
+| referee | 433 | 0.979 | 0.975 | 0.977 | 0.986 | 0.848 |
+| player | 1450 | 0.964 | 0.957 | 0.961 | 0.980 | 0.832 |
+| player-dribble | 77 | 0.720 | 0.770 | 0.744 | 0.779 | 0.579 |
+| player-screen | 8 | 0.207 | 0.250 | 0.226 | 0.232 | 0.184 |
+| player-fall | 8 | 0.396 | 0.125 | 0.190 | 0.161 | 0.133 |
+| player-jump-shot | 25 | 0.763 | 0.772 | 0.768 | 0.850 | 0.635 |
+| player-layup | 9 | 0.089 | 0.111 | 0.099 | 0.047 | 0.026 |
+| player-shot-block | 18 | 0.526 | 0.556 | 0.541 | 0.501 | 0.371 |
+| **all** | **3107** | **0.679** | **0.664** | **0.671** | **0.673** | **0.496** |
+
+The common classes match their validation scores; the drop from validation (0.580) to
+test (0.496) comes from the rare action classes, which have only 8–18 test instances each.
+Speed on the RTX 5070 (batch 1, 1024 px): 12.3 ms inference, 15.6 ms total per image.
 
 ## Demo (MacBook Air M2, live presentation)
 
@@ -98,6 +156,7 @@ python src/demo.py --source demo_images/ --device cpu                 # if MPS c
 | `--source` | (required) | image file or folder |
 | `--conf` | `0.25` | confidence threshold |
 | `--imgsz` | `1024` | inference size (the model was trained at 1024) |
+| `--iou` | `0.5` | NMS IoU threshold (set explicitly; the Ultralytics default differs between versions) |
 | `--device` | auto | `mps`, `cpu` or `0` (CUDA); auto picks CUDA > MPS > CPU |
 | `--out` | `demo_outputs/` | where annotated images are saved |
 | `--no-show` | off | save only, do not open the images |
