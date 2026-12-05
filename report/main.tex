@@ -1,0 +1,618 @@
+% AIDE 3628 Image Processing -- Term Project Report (IEEE conference format)
+%
+% Compile on Overleaf: upload this folder (main.tex, references.bib, tables/, figures/),
+% set Menu -> Compiler: pdfLaTeX, Main document: main.tex. IEEEtran.cls is built in.
+% Locally: pdflatex main && bibtex main && pdflatex main && pdflatex main
+%
+% Tables in tables/ and figures in figures/ are generated from results/ by
+%   python src/make_report_assets.py
+% Do not edit the generated tables by hand; re-run the script instead.
+% Search for \todo before submitting: every open item is printed in red.
+
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\cls}[1]{\texttt{#1}}
+\newcommand{\mAP}{mAP@0.5:0.95}
+\newcommand{\mAPfifty}{mAP@0.5}
+
+\begin{document}
+
+\title{Deep Learning-Based Basketball Foul Play and Object Detection Model Using YOLO}
+
+\author{\IEEEauthorblockN{Caner Sivri}
+\IEEEauthorblockA{Department of Computer Engineering, Faculty of Computer and Information Technologies\\
+{\.I}stanbul University, {\.I}stanbul, T\"urkiye\\
+Student ID: 5001230018 \quad AIDE 3628 Image Processing, Fall 2026}}
+
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+Reviewing a basketball play on video costs referees time, and much of that time is spent
+locating the players, the ball and the rim and judging whether a contact happened in the air
+or on the floor. This project studies how far a single-image object detector can go towards
+supporting such reviews. A YOLO11 detector is fine-tuned from COCO weights on a public
+dataset of 1,398 annotated broadcast frames with 11 classes: three airborne actions
+(jump shot, layup, shot block), four ground or contact states (fall, screen, dribble, plain
+player) and four court entities (ball, rim, referee, jersey number). Five configurations were
+compared on the validation split; input resolution was the most effective change and a
+medium-sized model at 1024\,px was selected. On the held-out test split the final model
+reaches a precision of 0.679, a recall of 0.664, an F1-score of 0.671, an \mAPfifty{} of 0.673
+and an \mAP{} of 0.496, and runs at about 64 images per second on a consumer GPU. Common
+classes such as players, referees, the rim and the ball are detected reliably, while rare
+action classes with fewer than ten test instances remain weak. Because the public split
+shares three video clips between training and test data, the model was also scored on the
+five test clips that are absent from training, where \mAP{} drops to 0.435.
+\end{abstract}
+
+\begin{IEEEkeywords}
+object detection, YOLO, transfer learning, sports analytics, basketball, class imbalance
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+
+Modern basketball officiating relies more and more on video. When a call is disputed,
+the referees stop the game, watch the play again from several angles and decide whether the
+original call stands; competitions such as the EuroLeague also allow head-coach
+challenges that trigger such reviews \todo{optional: add a source for the EuroLeague review
+and challenge procedure}. Each review interrupts the game, and a large part of it is
+spent on simple visual questions: where the players involved are, where the ball and the rim
+are, and whether the contact happened while a player was in the air (for example during a
+shot near the rim) or on the floor.
+
+Object detection can answer these spatial questions automatically. A detector that
+outputs bounding boxes for the players, labelled with the action they are performing, together
+with the ball and the rim, gives the reviewer an immediate overview of a frame. It cannot
+decide whether a foul occurred, but it can point at the relevant players and indicate whether
+the action is an airborne one.
+
+The objective of this project is to train and evaluate such a detector on still match images.
+The main contributions are:
+\begin{itemize}
+  \item an 11-class YOLO11 detector that localizes court entities and player action
+        states, fine-tuned from COCO pre-trained weights;
+  \item a controlled comparison of five training configurations (schedule length, YOLOv8 vs.\
+        YOLO11, input resolution and model size) on the validation split;
+  \item a test-split evaluation with class-based and overall precision, recall, F1-score,
+        \mAPfifty{} and \mAP{}, a grouping into airborne, ground/contact and court-object
+        classes, and an error analysis based on the confusion matrix;
+  \item a check of clip leakage in the public data split and an additional evaluation on the
+        test clips that do not occur in the training data.
+\end{itemize}
+
+% =====================================================================
+\section{Related Work}
+
+\subsection{Two-stage and one-stage object detectors}
+Deep learning detectors are usually divided into two families. Two-stage detectors first
+produce candidate regions and then classify and refine each one. R-CNN~\cite{girshick2014rcnn}
+applied a convolutional network to externally generated region proposals; Fast
+R-CNN~\cite{girshick2015fast} shared the convolutional computation across proposals, and
+Faster R-CNN~\cite{ren2015faster} replaced the external proposal method with a learned region
+proposal network, which made the whole pipeline trainable. These models are accurate but
+comparatively slow.
+
+One-stage detectors predict classes and boxes directly on a dense grid in a single pass.
+YOLO~\cite{redmon2016yolo} framed detection as one regression problem and reached real-time
+speed; SSD~\cite{liu2016ssd} predicted boxes from several feature maps of different resolution;
+RetinaNet~\cite{lin2017focal} introduced the focal loss to handle the extreme imbalance between
+background and object locations. Feature pyramids~\cite{lin2017fpn} and bottom-up path
+aggregation~\cite{liu2018panet} became standard ways to combine coarse and fine features,
+which is important for small objects. Transformer-based detectors such as
+DETR~\cite{carion2020detr} remove hand-designed components like non-maximum suppression, but
+they typically need longer training.
+
+\subsection{The YOLO family}
+After the first version~\cite{redmon2016yolo}, YOLO9000~\cite{redmon2017yolo9000} added anchor
+boxes and batch normalization, YOLOv3~\cite{redmon2018yolov3} predicted at three scales, and
+YOLOv4~\cite{bochkovskiy2020yolov4} collected a set of training techniques, among them mosaic
+augmentation. The Ultralytics releases YOLOv8~\cite{jocher2023yolov8} and
+YOLO11~\cite{jocher2024yolo11} use anchor-free, decoupled detection heads and are distributed
+with COCO~\cite{lin2014coco} pre-trained weights in several sizes, which makes them a practical
+basis for transfer learning on small domain datasets.
+
+\subsection{Detection in sports analytics}
+Sports video is a demanding domain for detectors: players are often occluded, move quickly and
+wear similar uniforms, and the ball is small and frequently blurred. Public benchmarks such as
+SoccerNet~\cite{giancola2018soccernet} for action spotting in soccer and
+SportsMOT~\cite{cui2023sportsmot} for multi-object tracking in several sports show that
+detection is usually the first stage of larger analysis systems. This project focuses on that
+first stage for basketball, with the additional twist that the detector also has to recognize
+the action a player is performing from a single frame.
+
+% =====================================================================
+\section{Dataset}
+
+\subsection{Source and version}
+The data come from the public Roboflow Universe dataset
+\emph{basketball-player-detection-2}~\cite{roboflow2026basketball} (licence CC BY 4.0). It
+contains 1,398 annotated frames from NBA broadcast footage, exported for YOLO training as
+1280$\times$1280 images without augmentation. \textbf{Deviation from the proposal:} the
+proposal referred to version 20 of the dataset. Inspection of the published versions showed
+that versions 12--20 merge all seven player classes into a single \cls{player} class, and
+versions 10 and 11 add an empty extra class. Version 9 is the only version with exactly the
+11 classes of the proposal, with the same images and split, and it was used throughout.
+
+\subsection{Classes, groups and split}\label{sec:classes}
+The 11 classes are organized into three groups, which are used again in the analysis:
+\begin{itemize}
+  \item \textbf{Airborne actions (A):} \cls{player-jump-shot}, \cls{player-layup},
+        \cls{player-shot-block};
+  \item \textbf{Ground / contact states (G):} \cls{player-fall}, \cls{player-screen},
+        \cls{player-dribble}, \cls{player};
+  \item \textbf{Court objects and officials (O):} \cls{ball}, \cls{rim}, \cls{referee},
+        \cls{number} (jersey number).
+\end{itemize}
+The G group deliberately contains the plain \cls{player} class, which represents a player who
+is not performing one of the labelled actions. The dataset's own split was kept: 1,043
+training (74.6\%), 186 validation (13.3\%) and 169 test (12.1\%) images. The training split was
+used to fit the weights, the validation split for model selection and early stopping, and the
+test split only once, for the final evaluation. Table~\ref{tab:classes} lists the box counts.
+
+The action labels are mutually exclusive with \cls{player}: a person is annotated either as
+\cls{player} or with one action label, never both. Only 1 of the 1,167 action boxes overlaps a
+\cls{player} box with an intersection over union (IoU) of at least 0.8. As a consequence, a
+layup that is detected as \cls{player} counts as a missed layup \emph{and} a false
+\cls{player} detection.
+
+\begin{table}[t]
+\centering
+\caption{Bounding boxes per class and split. Grp.: A = airborne action, G = ground/contact
+state, O = court object/official. Share: fraction of all 25,057 boxes.}
+\label{tab:classes}
+\footnotesize
+\begin{tabular}{llrrrr}
+\toprule
+Class & Grp. & Train & Val & Test & Share (\%) \\
+\midrule
+\input{tables/class_distribution.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Class imbalance}
+The class distribution is strongly skewed (Fig.~\ref{fig:classdist}). \cls{player} alone accounts
+for 47.2\% of all boxes, while the rarest actions have only a few dozen examples in total:
+\cls{player-layup} has 23 / 9 / 9 boxes in train / validation / test, \cls{player-screen}
+29 / 9 / 8 and \cls{player-fall} 64 / 7 / 8. The ratio between the most and the least frequent
+class is about 290:1. With fewer than ten validation and test instances, a single detection more
+or less changes the average precision of such a class by a large amount, which has to be kept in
+mind when reading the per-class results.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/class_distribution.png}
+\caption{Number of boxes per class in the training split (logarithmic axis), colored by group.}
+\label{fig:classdist}
+\end{figure}
+
+\subsection{Image geometry and object size}
+The original 16:9 broadcast frames were stretched to a square during export. People therefore
+appear narrower than in reality: the median \cls{player} box is about 38$\times$144\,px at a
+640\,px network input. Training, validation and test images are stretched in the same way, so
+this does not bias the evaluation, but the demo must use images from the same source.
+Fig.~\ref{fig:boxsizes} shows that the court objects are very small: at 640\,px input the median
+box size ($\sqrt{w\cdot h}$) is about 10\,px for \cls{number}, 14\,px for \cls{ball} and 16\,px
+for \cls{rim}, all well below the 32\,px limit of the COCO ``small'' category. This observation
+motivated the experiments with a larger input resolution in Section~\ref{sec:ablation}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/box_sizes.png}
+\caption{Box size per class at 640$\times$640 input (all splits, logarithmic axis). Dashed lines
+mark the COCO small (32\,px) and large (96\,px) limits.}
+\label{fig:boxsizes}
+\end{figure}
+
+\subsection{Domain}
+The footage shows NBA play-off games, whereas the motivation of the project refers to
+EuroLeague reviews. Court design, advertising, camera positions and broadcast graphics differ
+between the competitions, so the results reported here should not be assumed to transfer to
+EuroLeague footage without further data (Section~\ref{sec:limitations}).
+
+% =====================================================================
+\section{Methodology}
+
+\subsection{Detector architecture}
+YOLO11~\cite{jocher2024yolo11} is a one-stage detector with three parts. The \emph{backbone}
+is a convolutional network built from cross-stage-partial bottleneck blocks (C3k2), followed by
+a spatial pyramid pooling block (SPPF) and a block with position-sensitive self-attention
+(C2PSA) at the lowest resolution. The \emph{neck} fuses the backbone features in a top-down and
+a bottom-up path, in the spirit of FPN~\cite{lin2017fpn} and PANet~\cite{liu2018panet}, and
+produces feature maps at strides 8, 16 and 32. The \emph{head} is anchor-free and decoupled:
+for every location of each feature map, one branch predicts the class scores and another
+predicts the distances from the location to the four box sides. Training assigns ground-truth
+boxes to predictions with a task-aligned assigner~\cite{feng2021tood} and combines a binary
+cross-entropy classification loss with the complete-IoU box loss~\cite{zheng2020diou} and the
+distribution focal loss~\cite{li2020gfl}. At inference time, overlapping boxes are removed with
+non-maximum suppression (NMS). The small (s) and medium (m) variants used here have 9.4\,M and
+20.1\,M parameters; YOLOv8s~\cite{jocher2023yolov8}, used as a comparison, has 11.1\,M.
+
+\subsection{Transfer learning}
+All models start from the official COCO~\cite{lin2014coco} pre-trained weights and are
+fine-tuned end to end on the basketball data. Low-level features such as edges and textures,
+and the general notion of a person, transfer well from COCO~\cite{yosinski2014transferable},
+which matters for a training set of only 1,043 images. The detection head is re-initialized for
+the 11 classes.
+
+\subsection{Training setup}
+Table~\ref{tab:setup} summarizes the configuration. Augmentation, loss weights and the learning
+rate schedule were left at the Ultralytics defaults. With the default setting
+\texttt{optimizer=auto}, Ultralytics chooses AdamW~\cite{loshchilov2019adamw} with an initial
+learning rate of $6.67\times10^{-4}$ for runs shorter than 10,000 iterations, which applies to
+all runs here. Mosaic augmentation~\cite{bochkovskiy2020yolov4} is switched off for the last 10
+epochs. Early stopping monitors the validation fitness (a weighted combination of \mAPfifty{}
+and \mAP{}) and keeps the best epoch. No oversampling or class weighting was used for the rare
+classes: with 7--9 validation instances, any effect of such measures could not have been
+measured reliably.
+
+\begin{table}[t]
+\centering
+\caption{Training configuration and environment.}
+\label{tab:setup}
+\footnotesize
+\begin{tabular}{p{0.34\columnwidth}p{0.56\columnwidth}}
+\toprule
+Item & Setting \\
+\midrule
+Initialization & COCO pre-trained weights (\texttt{yolo11s/m.pt}, \texttt{yolov8s.pt}) \\
+Input size & 640 or 1024\,px (square) \\
+Batch size & 16 at 640\,px, 8 at 1024\,px \\
+Epochs / patience & 100 / 20 (baseline), 150 / 50 (other runs) \\
+Optimizer & AdamW (auto), lr$_0 = 6.67\times10^{-4}$, momentum 0.9, weight decay $5\times10^{-4}$,
+            3 warm-up epochs, linear decay to $0.01\cdot$lr$_0$ \\
+Augmentation & Ultralytics defaults: mosaic (off in last 10 epochs), HSV jitter, translation
+               0.1, scale 0.5, horizontal flip 0.5 \\
+Precision & Automatic mixed precision (AMP) \\
+Reproducibility & seed 42, deterministic mode \\
+Hardware & NVIDIA RTX 5070 (12\,GB), AMD Ryzen 7 9800X3D, Windows 11 \\
+Software & Python 3.12.10, PyTorch~\cite{paszke2019pytorch} 2.11.0 (CUDA 12.8), torchvision
+           0.26.0, Ultralytics 8.4.224 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Deviation from the proposal:} the proposal planned to train on Google Colab or Kaggle
+GPUs. Training and evaluation were instead run locally on a desktop computer with an NVIDIA RTX
+5070, as permitted by the project guidelines; Colab and Kaggle were kept as a fallback only. The
+RTX 5070 required a PyTorch build with CUDA 12.8 support, which was available for Python 3.12.
+The live demonstration runs on a MacBook Air with an Apple M2 chip.
+
+\subsection{Model selection and evaluation protocol}
+Model selection used only the validation split: the run with the highest validation \mAP{} was
+chosen, and a faster run would have been preferred if it had been within 0.01. The selected
+model was then evaluated \emph{once} on the test split, with input size 1024\,px, a confidence
+threshold of 0.001 and an NMS IoU threshold of 0.6. No decision was changed after the test
+results were known.
+
+Precision is $P = TP/(TP+FP)$ and recall is $R = TP/(TP+FN)$, where a prediction is a true
+positive if it has the correct class and an IoU of at least 0.5 with an unmatched ground-truth
+box. The F1-score is $F_1 = 2PR/(P+R)$. Average precision (AP) is the area under the
+precision--recall curve of a class; \mAPfifty{} averages it over the classes at IoU 0.5, and
+\mAP{} additionally averages over the IoU thresholds $0.50, 0.55, \dots, 0.95$, so it also
+rewards tight boxes. Following Ultralytics, the class-wise $P$ and $R$ are taken at the
+confidence threshold that maximizes the mean F1-score over all classes; the overall $P$ and $R$
+are the class means, and the overall F1 is computed from them.
+
+\subsection{Demonstration software}
+Two inference programs were written for the demonstration. A command-line script draws the
+detected boxes with class names and confidence scores on an input image and saves the result,
+and a local browser interface built with Gradio offers the same function interactively. Both
+select the device automatically (CUDA, then Apple MPS, then CPU) and use a confidence threshold
+of 0.25 and an NMS IoU threshold of 0.5 by default. All weights and images are stored locally,
+so the demo works without a network connection.
+
+% =====================================================================
+\section{Experiments and Results}
+
+\subsection{Model comparison on the validation split}\label{sec:ablation}
+Table~\ref{tab:ablation} compares the five runs; all numbers were obtained by re-validating the
+best checkpoint of each run on the validation split. Table~\ref{tab:ablation_cls} gives the
+per-class values. Four observations follow.
+
+\begin{table}[t]
+\centering
+\caption{Validation results of the five runs (best checkpoint). Run name: model, input size,
+maximum epochs. Ep.: best / last epoch. Time: training time on the RTX 5070.}
+\label{tab:ablation}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrrrrr}
+\toprule
+Run & Params (M) & Ep. & Time (min) & P & R & \mAPfifty & \mAP \\
+\midrule
+\input{tables/model_comparison.tex}
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\caption{Validation \mAPfifty{} / \mAP{} per class for the five runs. The highest \mAP{} per row
+is in bold. Rare classes have only 7--23 validation instances.}
+\label{tab:ablation_cls}
+\footnotesize
+\begin{tabular}{llccccc}
+\toprule
+\input{tables/model_comparison_per_class_header.tex}
+\midrule
+\input{tables/model_comparison_per_class.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\emph{Longer training did not help.} Extending the YOLO11s baseline from 100 to 150 epochs at
+640\,px changed \mAP{} from 0.481 to 0.482. The baseline had already stopped early at epoch 83,
+so the early stop did not cost accuracy.
+
+\emph{YOLOv8s and YOLO11s are practically tied.} At 640\,px and 150 epochs, YOLOv8s reached
+0.480 and YOLO11s 0.482, while YOLO11s has fewer parameters (9.4\,M vs.\ 11.1\,M). YOLO11 was
+therefore kept as the main architecture.
+
+\emph{Resolution helped most.} Raising the input size from 640 to 1024\,px with the same model
+and schedule improved \mAP{} from 0.482 to 0.535, the largest single gain. The small objects
+profited most: \cls{number} improved from 0.524 to 0.600 and \cls{ball} from 0.505 to 0.576.
+
+\emph{Model capacity helped the action classes.} Moving from YOLO11s to YOLO11m at 1024\,px raised
+\mAP{} to 0.580. The largest per-class gains were in \cls{player-screen} (0.127 to 0.353),
+\cls{player-layup} (0.209 to 0.364) and \cls{player-dribble} (0.485 to 0.531), i.e.\ classes that
+require telling apart subtle body poses. The difference of 0.045 to the YOLO11s run is well
+above the 0.01 margin, so YOLO11m at 1024\,px became the final model despite its longer
+inference time.
+
+Table~\ref{tab:ablation_cls} also shows that the per-class winner of the rare classes changes from
+run to run (for example, \cls{player-shot-block} is best in the baseline and \cls{player-fall} in
+the YOLO11s 1024\,px run). This is why the overall \mAP{} rather than any single class was used as
+the selection criterion.
+
+\subsection{Test results}
+Table~\ref{tab:test} reports the class-based and overall results of the final model on the test
+split (left half). Overall, the model reaches a precision of \textbf{0.679}, a recall of
+\textbf{0.664}, an F1-score of \textbf{0.671}, an \mAPfifty{} of \textbf{0.673} and an \mAP{} of
+\textbf{0.496}.
+
+\begin{table*}[t]
+\centering
+\caption{Test results of the final model (YOLO11m, 1024\,px). Left: full test split (169 images,
+8 clips). Right: leak-free subset (118 images, 5 clips that have no frame in the training split,
+Section~\ref{sec:clean}). Inst.: number of ground-truth boxes. Class-wise P and R are taken at the
+confidence that maximizes the mean F1 over all classes; a class without any prediction above that
+confidence gets P = 1 and R = 0 by this convention (\cls{player-fall}, right).}
+\label{tab:test}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{ll rrrrrr rrrrrr}
+\toprule
+ & & \multicolumn{6}{c}{Full test split} & \multicolumn{6}{c}{Leak-free test subset} \\
+\cmidrule(lr){3-8}\cmidrule(lr){9-14}
+Class & Grp. & Inst. & P & R & F1 & \mAPfifty & \mAP & Inst. & P & R & F1 & \mAPfifty & \mAP \\
+\midrule
+\input{tables/test_per_class.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The common classes are detected well and hold their validation level: \cls{player} reaches an
+\mAP{} of 0.832 (validation 0.824), \cls{referee} 0.848 (0.851), \cls{rim} 0.685 (0.687),
+\cls{ball} 0.584 (0.587) and \cls{player-dribble} 0.579 (0.531). \cls{number} is somewhat lower
+than on validation (0.582 vs.\ 0.623). The difference between validation (0.580) and test
+(0.496) \mAP{} is almost entirely caused by three rare action classes: \cls{player-layup} falls to
+0.026 (9 test instances), \cls{player-fall} to 0.133 (8) and \cls{player-screen} to 0.184 (8).
+\cls{player-jump-shot} (0.635) and \cls{player-shot-block} (0.371) stay at their validation level.
+
+Table~\ref{tab:groups} summarizes the results per group as the mean of the class \mAP{} values.
+On the test split, the airborne actions reach 0.344, the ground/contact states 0.432 and the
+court objects and officials 0.675.
+
+\begin{table}[t]
+\centering
+\caption{Mean class \mAP{} per group. Inst.: test boxes. Val.\ base: YOLO11s baseline at 640\,px;
+Val.\ final, Test, Test LF: final YOLO11m at 1024\,px (LF = leak-free subset).}
+\label{tab:groups}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrcccc}
+\toprule
+Group & Inst. & Val.\ base & Val.\ final & Test & Test LF \\
+\midrule
+\input{tables/groups.tex}
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Fig.~\ref{fig:cm} shows the normalized confusion matrix and Fig.~\ref{fig:curves} the
+precision--recall and F1--confidence curves. The PR curves of \cls{player}, \cls{referee},
+\cls{rim} and \cls{number} stay close to the top-right corner, while those of the rare actions
+collapse early.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/confusion_matrix.png}
+\caption{Normalized confusion matrix on the test split (columns: true class, rows: predicted
+class; ``background'' = missed object or false detection).}
+\label{fig:cm}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/PR_curve.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/F1_curve.png}
+\caption{Precision--recall curves (left) and F1--confidence curves (right) per class on the test
+split. The thick line is the mean over all classes.}
+\label{fig:curves}
+\end{figure*}
+
+\subsection{Evaluation on the leak-free test subset}\label{sec:clean}
+The image file names identify the source video clip of every frame. The dataset contains 38
+clips: 28 in the training split, 8 in validation and 8 in test. Three of the eight test clips,
+all compilations of jump shots, also contribute frames to the training split; they account for
+51 of the 169 test images (30\%). The same three clips also appear in the validation split. Since
+frames of one clip show the same players, uniforms and camera view, these frames are easier
+than truly unseen footage.
+
+To quantify this effect, the final model was evaluated once more, without any change, on the
+remaining 118 test images from the five clips that have no frame in the training split
+(Table~\ref{tab:test}, right). Overall, \mAP{} drops from 0.496 to \textbf{0.435}, \mAPfifty{} from
+0.673 to 0.625 and F1 from 0.671 to 0.648. The common classes are almost unaffected (for example
+\cls{player} 0.824, \cls{referee} 0.834, \cls{ball} 0.583). The main loss is in
+\cls{player-jump-shot}, whose \mAP{} falls from 0.635 to 0.330: 19 of its 25 test instances come
+from the leaked jump-shot clips, and only 6 remain in the subset. The full-test score of this
+class is therefore optimistic. On the subset, the group means are 0.219 (airborne), 0.368
+(ground/contact) and 0.665 (court objects).
+
+\subsection{Inference speed}
+Table~\ref{tab:speed} lists the inference time per image at batch size 1 and 1024\,px input,
+averaged over 100 test images after a warm-up of 10 images, in full (32-bit) precision. On the
+RTX 5070 the model processes about 64 images per second, which is far more than a review
+workflow needs. On the desktop CPU it still runs at 7.6 images per second.
+\todo{After measuring on the MacBook (python src/evaluate\_extra.py speed --device mps, then python
+src/make\_report\_assets.py), add one sentence on the M2 speed here.}
+
+\begin{table}[t]
+\centering
+\caption{Inference time per image in ms (batch 1, 1024\,px, FP32, 100 test images).}
+\label{tab:speed}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrrr}
+\toprule
+Device & Pre. & Inference & Post. & Total & FPS \\
+\midrule
+\input{tables/speed.tex}
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Qualitative results}
+Fig.~\ref{fig:samples} shows two of the best and two of the worst test images; all four come
+from clips that do not appear in the training split. In the successful cases every object is
+found, including a layup and a shot block at the rim and a dribbling player. The failure cases
+show the typical errors: in a crowded scene below the basket a falling and a dribbling player
+are labelled as plain \cls{player} and false \cls{ball} detections appear in the crowd, and two overlapping airborne players (a jump shot contested
+by a block) receive only a single low-confidence action box.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/sample_good_layup_block.jpg}\hfill
+\includegraphics[width=0.49\textwidth]{figures/sample_good_dribble.jpg}\\[3pt]
+\includegraphics[width=0.49\textwidth]{figures/sample_fail_fall_dribble.jpg}\hfill
+\includegraphics[width=0.49\textwidth]{figures/sample_fail_jumpshot_block.jpg}
+\caption{Test images, each shown as ground truth (left half, green) and prediction at confidence
+0.25 (right half). Top: successful cases, (a) layup and shot block at the rim, 23 of 23 objects
+found without false detections; (b) dribble, 22 of 22 objects found. Bottom: failure cases,
+(c) a falling and a dribbling player in a crowded paint area are predicted as \cls{player}, and
+false \cls{ball} detections appear in the crowd (12 true positives, 6 false positives, 3 misses); (d) a jump
+shot contested by a shot block, where the two overlapping players receive one low-confidence
+action box (15 true positives, 3 false positives, 4 misses).}
+\label{fig:samples}
+\end{figure*}
+
+% =====================================================================
+\section{Discussion}
+
+\subsection{Airborne versus ground actions}
+The project aims to show whether an action happens in the air or on the ground, so the two
+action groups deserve a closer look. Their order depends on the model. With the YOLO11s baseline
+at 640\,px, the airborne group scored higher on validation (0.427 vs.\ 0.382, Table~\ref{tab:groups}).
+The final YOLO11m model at 1024\,px improved the ground/contact classes much more (to 0.574) than
+the airborne ones (to 0.446), mainly through \cls{player-fall}, \cls{player-screen} and
+\cls{player-dribble}, and it keeps this order on the test split (0.432 vs.\ 0.344). The order is
+thus not reversed between validation and test; it changes between the two models. Two caveats
+apply. First, the ground/contact mean includes the plain \cls{player} class (1,450 of the group's
+1,543 test boxes, \mAP{} 0.832), which lifts the group average. Second, the airborne average is
+pulled down by a single class, \cls{player-layup}, with 9 test instances and an \mAP{} of 0.026.
+Among the action classes alone, \cls{player-jump-shot} (0.635) is the best on the full test
+split. The group comparison should therefore be read as a statement about these few classes and
+not as a general property of airborne actions.
+
+\subsection{Confusion between similar classes}
+The confusion matrix (Fig.~\ref{fig:cm}) shows that the dominant error for actions is not a wrong
+location but a missing action label. 67\% of the \cls{player-layup} boxes are predicted as
+\cls{player}: the model finds the person but does not recognize the layup. \cls{player-screen} is
+split evenly between \cls{player} (37\%) and \cls{player-dribble} (37\%), with only 25\% correct,
+and 50\% of the \cls{player-fall} boxes are not detected at all. Airborne actions are also
+confused with one another: 12\% of the jump shots are predicted as layups and 17\% of the shot
+blocks as layups. These are the pairs that look most alike in a single frame. A layup and a jump
+shot differ mainly in the distance to the basket and the arm motion, and a screen is a short
+contact between two players that can look like ordinary standing. Because the labels are mutually
+exclusive (Section~\ref{sec:classes}), every such confusion counts both as a missed action and as a false
+\cls{player} detection.
+
+\subsection{Small objects and localization accuracy}
+The small court objects are found reliably but localized less precisely. \cls{rim} reaches an
+\mAPfifty{} of 1.000 on the test split, yet only 0.685 at \mAP{}; \cls{ball} (0.916 vs.\ 0.584) and
+\cls{number} (0.946 vs.\ 0.582) show the same gap. For a box of 15--25\,px, an offset of two or
+three pixels already lowers the IoU considerably, so the stricter thresholds of \mAP{} penalize
+these classes. The resolution experiment confirms that detail is the bottleneck: at 1024\,px the
+median rim is about 26\,px instead of 16\,px, and \mAP{} of the small classes improved most.
+
+\subsection{Rare classes and statistical reliability}
+With 7--9 instances of \cls{player-layup}, \cls{player-screen} and \cls{player-fall} in each of the
+validation and test splits, one correct or missed detection moves their AP by 0.1--0.2 or more.
+The large difference between validation and test for these classes (e.g.\ \cls{player-layup}
+0.364 vs.\ 0.026) is consistent with this noise and with the small number of training examples
+(23--64 per class); it does not necessarily indicate overfitting to the validation split. Overall
+\mAP{}, dominated by the well-populated classes, is the more reliable summary.
+
+% =====================================================================
+\section{Limitations}\label{sec:limitations}
+
+\emph{Clip leakage.} The public split assigns frames, not clips, to the splits. Three of the eight
+test clips (30\% of the test images) and the same three clips in validation share footage with the
+training split. The full-test scores are therefore optimistic; the leak-free subset gives a more
+realistic estimate (\mAP{} 0.435 instead of 0.496), and model selection on the validation split may
+also have been slightly influenced.
+
+\emph{Still images only.} The detector sees one frame at a time. Whether a contact is a foul depends
+on timing, on who initiated the contact and on the ball, none of which can be decided from a single
+frame. The system can support a reviewer by locating the relevant players and actions, but it
+cannot make or replace the call.
+
+\emph{Domain gap.} The footage comes from NBA broadcasts, while the motivating use case is
+EuroLeague reviews. Arenas, broadcast graphics and camera work differ, and the frames were stretched
+to a square during export. Performance on other footage is unknown.
+
+\emph{Small rare classes.} The rare action classes have so few test instances that their per-class
+metrics have a large uncertainty. No confidence intervals were computed.
+
+% =====================================================================
+\section{Conclusion and Future Work}
+
+This project fine-tuned a YOLO11 detector on 11 basketball classes, covering three airborne
+actions, four ground or contact states and four court entities. Among five configurations
+compared on the validation split, increasing the input resolution to 1024\,px gave the largest
+gain and a medium-sized model improved the action classes further. On the test split the final
+YOLO11m model reaches an F1-score of 0.671, an \mAPfifty{} of 0.673 and an \mAP{} of 0.496 at about
+64 images per second on a consumer GPU; on test clips that are absent from the training data its
+\mAP{} is 0.435. Players, referees, the rim, the ball and jersey numbers are detected reliably and
+could already serve as a visual aid during reviews. Rare actions such as layups, screens and falls
+are not yet recognized dependably.
+
+The most frequent error, a layup recognized only as a player, points to the main direction for
+future work: actions are defined by motion, so temporal models that look at several consecutive
+frames, such as SlowFast networks~\cite{feichtenhofer2019slowfast}, should separate layups, jump
+shots and screens much better than a single-frame detector. Human pose
+estimation~\cite{cao2017openpose} could add explicit information about arm and leg positions and
+about whether the feet touch the floor. Finally, a larger dataset with more examples of the rare
+actions, a split by clip instead of by frame, and footage from EuroLeague games would make the
+evaluation more reliable and closer to the intended application.
+
+% =====================================================================
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

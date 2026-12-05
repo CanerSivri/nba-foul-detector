@@ -73,7 +73,9 @@ def write_latex(df: pd.DataFrame, path: Path, caption: str, label: str) -> None:
 
 
 # ---------------------------------------------------------------- metrics tables
-def metric_tables(metrics, n_images: int, out: Path) -> pd.DataFrame:
+def metric_tables(metrics, n_images: int, out: Path, prefix: str = "metrics",
+                  split_desc: str = "the test split", label_tag: str = "test") -> pd.DataFrame:
+    """Write <prefix>_per_class / _overall / _by_group (.csv/.tex). Defaults = the main test run."""
     box, names = metrics.box, metrics.names
     rows = []
     for i, c in enumerate(box.ap_class_index):
@@ -89,7 +91,7 @@ def metric_tables(metrics, n_images: int, out: Path) -> pd.DataFrame:
             "mAP50_95": box.ap[i],
         })
     per_class = pd.DataFrame(rows)
-    per_class.round(4).to_csv(out / "metrics_per_class.csv", index=False)
+    per_class.round(4).to_csv(out / f"{prefix}_per_class.csv", index=False)
 
     overall = pd.DataFrame([{
         "class": "all",
@@ -101,14 +103,14 @@ def metric_tables(metrics, n_images: int, out: Path) -> pd.DataFrame:
         "mAP50": box.map50,
         "mAP50_95": box.map,
     }])
-    overall.round(4).to_csv(out / "metrics_overall.csv", index=False)
+    overall.round(4).to_csv(out / f"{prefix}_overall.csv", index=False)
 
     headers = {"class": "Class", "images": "Images", "instances": "Inst.", "precision": "P", "recall": "R",
                "f1": "F1", "mAP50": "mAP@0.5", "mAP50_95": "mAP@0.5:0.95"}
-    write_latex(pd.concat([per_class, overall]).rename(columns=headers), out / "metrics_per_class.tex",
-                "Per-class and overall detection results on the test split.", "tab:test_per_class")
-    write_latex(overall.drop(columns=["class", "images"]).rename(columns=headers), out / "metrics_overall.tex",
-                "Overall detection results on the test split.", "tab:test_overall")
+    write_latex(pd.concat([per_class, overall]).rename(columns=headers), out / f"{prefix}_per_class.tex",
+                f"Per-class and overall detection results on {split_desc}.", f"tab:{label_tag}_per_class")
+    write_latex(overall.drop(columns=["class", "images"]).rename(columns=headers), out / f"{prefix}_overall.tex",
+                f"Overall detection results on {split_desc}.", f"tab:{label_tag}_overall")
 
     # Airborne vs ground vs objects: unweighted mean of class metrics within each group.
     group_rows = []
@@ -117,9 +119,9 @@ def metric_tables(metrics, n_images: int, out: Path) -> pd.DataFrame:
         group_rows.append({"group": group, "classes": len(g), "instances": int(g["instances"].sum()),
                            **{k: g[k].mean() for k in ["precision", "recall", "f1", "mAP50", "mAP50_95"]}})
     groups = pd.DataFrame(group_rows)
-    groups.round(4).to_csv(out / "metrics_by_group.csv", index=False)
-    write_latex(groups.rename(columns={**headers, "group": "Group", "classes": "Classes"}), out / "metrics_by_group.tex",
-                "Test results per class group (mean over classes).", "tab:test_groups")
+    groups.round(4).to_csv(out / f"{prefix}_by_group.csv", index=False)
+    write_latex(groups.rename(columns={**headers, "group": "Group", "classes": "Classes"}), out / f"{prefix}_by_group.tex",
+                f"Results per class group on {split_desc} (mean over classes).", f"tab:{label_tag}_groups")
 
     pd.set_option("display.width", 200)
     print(pd.concat([per_class, overall]).round(3).to_string(index=False))
@@ -145,7 +147,25 @@ def copy_plots(save_dir: Path, out: Path) -> None:
 
 
 # ---------------------------------------------------------------- speed
-def measure_speed(model, images: list[Path], imgsz: int, device: str, out: Path) -> dict:
+def cpu_name() -> str:
+    """Readable CPU model name on Windows / macOS / Linux (falls back to platform.processor())."""
+    import subprocess
+    try:
+        if platform.system() == "Windows":
+            import winreg
+            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+            return winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+        if platform.system() == "Darwin":
+            return subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except Exception:
+        pass
+    return platform.processor() or "unknown CPU"
+
+
+def measure_speed(model, images: list[Path], imgsz: int, device: str, out: Path, append: bool = False) -> dict:
     """Batch-1 inference time per image after warm-up (what the demo experiences)."""
     for img in images[:10]:  # warm-up (CUDA kernels, cuDNN autotune)
         model.predict(img, imgsz=imgsz, device=device, verbose=False)
@@ -156,12 +176,20 @@ def measure_speed(model, images: list[Path], imgsz: int, device: str, out: Path)
         pre.append(s["preprocess"]); inf.append(s["inference"]); post.append(s["postprocess"])
     wall = (time.perf_counter() - t0) / len(images) * 1000
     import torch
-    dev_name = torch.cuda.get_device_name(0) if str(device) not in ("cpu", "mps") and torch.cuda.is_available() else str(device)
+    if str(device) not in ("cpu", "mps") and torch.cuda.is_available():
+        dev_name = torch.cuda.get_device_name(0)
+    else:
+        dev_name = f"{device} ({cpu_name()})"  # e.g. "cpu (AMD Ryzen 7 9800X3D ...)" or "mps (Apple M2)"
     row = {"device": dev_name, "imgsz": imgsz, "images": len(images), "batch": 1,
            "preprocess_ms": np.mean(pre), "inference_ms": np.mean(inf), "postprocess_ms": np.mean(post),
            "total_ms": np.mean(pre) + np.mean(inf) + np.mean(post), "wall_ms_incl_io": wall,
            "fps": 1000 / (np.mean(pre) + np.mean(inf) + np.mean(post))}
-    pd.DataFrame([row]).round(2).to_csv(out / "speed.csv", index=False)
+    new = pd.DataFrame([row]).round(2)
+    if append and (out / "speed.csv").exists():  # keep earlier rows (other devices), replace same device+imgsz
+        old = pd.read_csv(out / "speed.csv")
+        old = old[~((old["device"] == dev_name) & (old["imgsz"] == imgsz))]
+        new = pd.concat([old, new], ignore_index=True)
+    new.to_csv(out / "speed.csv", index=False)
     print(f"\nSpeed on {dev_name}: {row['inference_ms']:.1f} ms inference, {row['total_ms']:.1f} ms total per image")
     return row
 

@@ -80,7 +80,7 @@ Runs were compared on the **validation** split only (`src/compare_runs.py`, whic
 | y11s_640_e150 | 9.4M | 16.2 min | 0.698 | 0.482 |
 | y8s_640_e150 | 11.1M | 12.0 min | 0.674 | 0.480 |
 | y11s_1024_e150 | 9.4M | 22.6 min | 0.753 | 0.535 |
-| **y11m_1024_e150 (final)** | 20.1M | 59.9 min | **0.797** | **0.580** |
+| **y11m_1024_e150 (final)** | 20.1M | 59.9 min | **0.796** | **0.580** |
 
 The final weights are copied to `weights/best.pt`:
 
