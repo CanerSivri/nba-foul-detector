@@ -107,8 +107,10 @@ def main() -> None:
         out_path = args.out / f"{img.stem}_pred.jpg"
         result.save(filename=str(out_path))
 
-        print(f"\n{img.name}: {len(result.boxes)} detections in {elapsed:.0f} ms "
-              f"(inference {result.speed['inference']:.0f} ms)")
+        # Ultralytics' stage timer does not wait for the Apple GPU, so its "inference" time is
+        # misleading on MPS (~6 ms instead of ~140 ms); show it only on CUDA/CPU.
+        model_ms = "" if device == "mps" else f" (inference {result.speed['inference']:.0f} ms)"
+        print(f"\n{img.name}: {len(result.boxes)} detections in {elapsed:.0f} ms{model_ms}")
         print(summarize(result))
         print(f"  saved -> {out_path}")
         if not args.no_show:

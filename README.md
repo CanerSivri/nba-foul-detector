@@ -37,9 +37,14 @@ python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_
 ## Setup: MacBook (Apple Silicon, demo)
 
 Inference only, no training. See [Demo](#demo-macbook-air-m2-live-presentation) for the full steps.
+Needs **Python 3.10 or newer** (gradio 6 does not support older versions); the macOS built-in
+`python3` is 3.9, so install Python 3.12 first, for example with [uv](https://docs.astral.sh/uv/)
+(user-level, no admin rights):
 
 ```bash
-python3 -m venv .venv
+curl -LsSf https://astral.sh/uv/install.sh | sh    # installs uv to ~/.local/bin
+~/.local/bin/uv python install 3.12
+~/.local/bin/uv venv --python 3.12 --seed .venv     # --seed adds pip to the venv
 source .venv/bin/activate
 pip install ultralytics==8.4.224 gradio==6.33.0
 ```
@@ -124,7 +129,10 @@ rare action classes with only 8–9 test instances each: `player-layup` (0.364 �
 `player-fall` (0.590 → 0.133) and `player-screen` (0.353 → 0.184).
 Speed (batch 1, 1024 px, FP32, 100 test images, `results/speed.csv`): RTX 5070 12.3 ms
 inference / 15.6 ms total per image (~64 FPS); desktop CPU (Ryzen 7 9800X3D) 128.8 ms
-inference / 132.1 ms total (7.6 FPS), measured with `python src/evaluate_extra.py speed --device cpu`.
+inference / 132.1 ms total (7.6 FPS), measured with `python src/evaluate_extra.py speed --device cpu`;
+MacBook Air M2 (MPS) 139.4 ms inference / 143.7 ms total (7.0 FPS, 5 demo images), measured with
+`python src/evaluate_extra.py speed --device mps --images demo_images`. On MPS the timer waits for
+the GPU (`torch.mps.synchronize()`), because Ultralytics' own timer does not and would report ~6 ms.
 
 **Leak-free test subset.** Roboflow split the data by frame, not by video clip: 3 of the 8
 test clips (51 of 169 test images, all `*-jump-shots` compilations) also have frames in the
@@ -155,16 +163,17 @@ to run it: a local browser app (`src/gui_demo.py`, main option) and a command-li
 
 ```bash
 git clone <repo-url> && cd <repo-folder>
-python3 -m venv .venv
+~/.local/bin/uv venv --python 3.12 --seed .venv    # Python >= 3.10 needed, see "Setup: MacBook" above
 source .venv/bin/activate
 pip install ultralytics==8.4.224 gradio==6.33.0   # same versions as the desktop; ultralytics also installs torch with Apple MPS support
 python -c "import torch; print(torch.backends.mps.is_available())"   # expect True
-python src/demo.py --source demo_images/ --no-show                   # first run caches Arial.ttf
+python src/demo.py --source demo_images/ --no-show                   # check detections on all five images
 python src/gui_demo.py                                               # check the browser app opens
 ```
 
-The first run must be online: Ultralytics downloads the `Arial.ttf` font used for box labels
-once and caches it. After that no network access is needed. Test once with Wi-Fi off.
+Only the installation needs the internet. The demo itself makes no network requests (box
+labels are drawn without downloading a font), verified on the MacBook with Wi-Fi off on Dec 6,
+2026. Test once with Wi-Fi off anyway before the presentation.
 
 ### GUI demo (main option for the presentation)
 
@@ -181,7 +190,7 @@ python src/gui_demo.py --port 7861 --no-browser
 - The **confidence slider** (default 0.25) re-runs detection when released; NMS IoU is 0.5, as in `demo.py`.
 - The output shows the annotated image and a summary grouped as **Airborne actions**,
   **Ground-contact actions** and **Court objects & officials** with counts, plus the
-  inference time and device.
+  detection time (wall clock, ~150 ms per image on the M2) and device.
 - Offline by design: served on `127.0.0.1` only (no public share link), Gradio analytics
   disabled, system fonts only, model loaded once from `weights/best.pt`.
 - Options: `--weights` (default `weights/best.pt`), `--device` (default auto: CUDA > MPS > CPU),

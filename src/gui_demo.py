@@ -64,8 +64,12 @@ def summarize(result, elapsed_ms: float, device: str) -> str:
     for group, classes in GROUPS.items():
         found = [f"{c} ×{counts[c]}" for c in classes if counts[c]]
         lines.append(f"- **{GROUP_LABELS[group]}:** {', '.join(found) if found else 'none'}")
-    lines += ["", f"Inference time: **{result.speed['inference']:.0f} ms** "
-                  f"(total {elapsed_ms:.0f} ms) on **{device_label(device)}**, image size {IMGSZ}"]
+    # Main figure: wall-clock time for the whole detection (correct on every device). Ultralytics'
+    # per-stage "inference" time is shown only off MPS: its timer does not wait for the Apple GPU,
+    # so on MPS it reports ~6 ms instead of the real ~140 ms.
+    model_ms = "" if device == "mps" else f" (model inference {result.speed['inference']:.0f} ms)"
+    lines += ["", f"Detection time: **{elapsed_ms:.0f} ms**{model_ms} on **{device_label(device)}**, "
+                  f"image size {IMGSZ}"]
     return "\n".join(lines)
 
 

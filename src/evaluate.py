@@ -28,6 +28,7 @@ import json
 import platform
 import shutil
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -165,16 +166,45 @@ def cpu_name() -> str:
     return platform.processor() or "unknown CPU"
 
 
+@contextmanager
+def mps_synced_timing(device: str):
+    """Make Ultralytics' stage timer wait for the Apple GPU (MPS) while timing.
+
+    Ultralytics' ops.Profile synchronizes CUDA/NPU/XPU but not MPS. MPS runs asynchronously, so
+    without a sync the "inference" time only measures queuing the work (~6 ms on an M2) and the
+    real GPU time shows up in "postprocess" instead. Inside this block every timer reading first
+    calls torch.mps.synchronize(). Does nothing on other devices.
+    """
+    if str(device) != "mps":
+        yield
+        return
+    import torch
+    from ultralytics.utils import ops
+
+    original = ops.Profile.time
+
+    def synced_time(self):
+        torch.mps.synchronize()
+        return time.perf_counter()
+
+    ops.Profile.time = synced_time
+    try:
+        yield
+    finally:
+        ops.Profile.time = original  # restore, so nothing outside the measurement is affected
+
+
 def measure_speed(model, images: list[Path], imgsz: int, device: str, out: Path, append: bool = False) -> dict:
     """Batch-1 inference time per image after warm-up (what the demo experiences)."""
-    for img in images[:10]:  # warm-up (CUDA kernels, cuDNN autotune)
+    for img in images[:10]:  # warm-up (CUDA kernels, cuDNN autotune, MPS shader compilation)
         model.predict(img, imgsz=imgsz, device=device, verbose=False)
     pre, inf, post = [], [], []
-    t0 = time.perf_counter()
-    for img in images:
-        s = model.predict(img, imgsz=imgsz, device=device, verbose=False)[0].speed
-        pre.append(s["preprocess"]); inf.append(s["inference"]); post.append(s["postprocess"])
-    wall = (time.perf_counter() - t0) / len(images) * 1000
+    with mps_synced_timing(device):
+        t0 = time.perf_counter()
+        for img in images:
+            s = model.predict(img, imgsz=imgsz, device=device, verbose=False)[0].speed
+            pre.append(s["preprocess"]); inf.append(s["inference"]); post.append(s["postprocess"])
+        wall = (time.perf_counter() - t0) / len(images) * 1000
     import torch
     if str(device) not in ("cpu", "mps") and torch.cuda.is_available():
         dev_name = torch.cuda.get_device_name(0)
