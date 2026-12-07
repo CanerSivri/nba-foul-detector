@@ -21,6 +21,13 @@
 \usepackage{url}
 
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+% Read a generated table body inside a tabular. LaTeX's \input is not expandable (it runs
+% file hooks), so inside an alignment it opens a new cell and the following \midrule or
+% \bottomrule fails with "Misplaced \noalign". The TeX primitive \@@input is expandable.
+% The file name must not contain spaces (it ends at the space after #1).
+\makeatletter
+\newcommand*{\inputtable}[1]{\@@input #1 }
+\makeatother
 \newcommand{\cls}[1]{\texttt{#1}}
 \newcommand{\mAP}{mAP@0.5:0.95}
 \newcommand{\mAPfifty}{mAP@0.5}
@@ -175,7 +182,7 @@ state, O = court object/official. Share: fraction of all 25,057 boxes.}
 \toprule
 Class & Grp. & Train & Val & Test & Share (\%) \\
 \midrule
-\input{tables/class_distribution.tex}
+\inputtable{tables/class_distribution.tex}
 \bottomrule
 \end{tabular}
 \end{table}
@@ -334,7 +341,7 @@ maximum epochs. Ep.: best / last epoch. Time: training time on the RTX 5070.}
 \toprule
 Run & Params (M) & Ep. & Time (min) & P & R & \mAPfifty & \mAP \\
 \midrule
-\input{tables/model_comparison.tex}
+\inputtable{tables/model_comparison.tex}
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -347,9 +354,9 @@ is in bold. Rare classes have only 7--23 validation instances.}
 \footnotesize
 \begin{tabular}{llccccc}
 \toprule
-\input{tables/model_comparison_per_class_header.tex}
+\inputtable{tables/model_comparison_per_class_header.tex}
 \midrule
-\input{tables/model_comparison_per_class.tex}
+\inputtable{tables/model_comparison_per_class.tex}
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -400,7 +407,7 @@ confidence gets P = 1 and R = 0 by this convention (\cls{player-fall}, right).}
 \cmidrule(lr){3-8}\cmidrule(lr){9-14}
 Class & Grp. & Inst. & P & R & F1 & \mAPfifty & \mAP & Inst. & P & R & F1 & \mAPfifty & \mAP \\
 \midrule
-\input{tables/test_per_class.tex}
+\inputtable{tables/test_per_class.tex}
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -430,7 +437,7 @@ Val.\ final, Test, Test LF: final YOLO11m at 1024\,px (LF = leak-free subset).}
 \toprule
 Group & Inst. & Val.\ base & Val.\ final & Test & Test LF \\
 \midrule
-\input{tables/groups.tex}
+\inputtable{tables/groups.tex}
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -499,7 +506,7 @@ M2: the 5 demo images (test split).}
 \toprule
 Device & Pre. & Inference & Post. & Total & FPS \\
 \midrule
-\input{tables/speed.tex}
+\inputtable{tables/speed.tex}
 \bottomrule
 \end{tabular}}
 \end{table}

@@ -6,7 +6,8 @@ the actual runs. Re-run after any results/ file changes (e.g. after adding the M
 speed row to results/speed.csv).
 
 Writes:
-  report/tables/*.tex     table bodies that main.tex includes with \\input
+  report/tables/*.tex     table bodies that main.tex includes with \\inputtable
+                          (an expandable input; plain \\input breaks inside tabular)
   report/figures/*        plots and downscaled sample predictions
 
 Usage:
