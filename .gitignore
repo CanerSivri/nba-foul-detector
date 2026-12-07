@@ -22,8 +22,6 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Claude Code local settings
-.claude/settings.local.json
 
 # Course documents (assignment + proposal), kept locally only
 docs/
