@@ -410,7 +410,8 @@ The common classes are detected well and hold their validation level: \cls{playe
 than on validation (0.582 vs.\ 0.623). The difference between validation (0.580) and test
 (0.496) \mAP{} is almost entirely caused by three rare action classes: \cls{player-layup} falls to
 0.026 (9 test instances), \cls{player-fall} to 0.133 (8) and \cls{player-screen} to 0.184 (8).
-\cls{player-jump-shot} (0.635) and \cls{player-shot-block} (0.371) stay at their validation level.
+The other two airborne classes do not drop: \cls{player-jump-shot} reaches 0.635 (validation 0.628)
+and \cls{player-shot-block} 0.371 (0.344).
 
 Table~\ref{tab:groups} summarizes the results per group as the mean of the class \mAP{} values.
 On the test split, the airborne actions reach 0.344, the ground/contact states 0.432 and the
@@ -475,15 +476,20 @@ class is therefore optimistic. On the subset, the group means are 0.219 (airborn
 
 \subsection{Inference speed}
 Table~\ref{tab:speed} lists the inference time per image at batch size 1 and 1024\,px input,
-averaged over 100 test images after a warm-up of 10 images, in full (32-bit) precision. On the
-RTX 5070 the model processes about 64 images per second, which is far more than a review
-workflow needs. On the desktop CPU it still runs at 7.6 images per second.
-\todo{After measuring on the MacBook (python src/evaluate\_extra.py speed --device mps, then python
-src/make\_report\_assets.py), add one sentence on the M2 speed here.}
+in full (32-bit) precision, measured after a warm-up. On the RTX 5070 and the desktop CPU the
+time is averaged over 100 test images. On the RTX 5070 the model processes about 64 images per
+second, which is far more than a review workflow needs. On the desktop CPU it still runs at 7.6
+images per second. The MacBook Air M2 used for the demonstration was measured on the five demo
+images (Apple MPS backend): 139.4\,ms inference and 143.7\,ms in total per image, or 7.0 images
+per second. This is about the speed of the desktop CPU and roughly nine times slower than the
+RTX 5070 in total time per image, but still fast enough for an interactive demo. On MPS, the stage timer of Ultralytics
+does not wait for the GPU to finish, so it books most of the computation as post-processing; the
+M2 values were therefore measured with explicit MPS synchronization.
 
 \begin{table}[t]
 \centering
-\caption{Inference time per image in ms (batch 1, 1024\,px, FP32, 100 test images).}
+\caption{Inference time per image in ms (batch 1, 1024\,px, FP32). GPU and CPU: 100 test images;
+M2: the 5 demo images (test split).}
 \label{tab:speed}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
