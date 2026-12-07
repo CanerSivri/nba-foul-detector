@@ -1,0 +1,16 @@
+{
+  "weights": "weights\\best.pt",
+  "split": "test",
+  "imgsz": 1024,
+  "conf": 0.001,
+  "iou": 0.6,
+  "match_iou": 0.5,
+  "threshold_max_mean_f1": 0.4805,
+  "note": "TP/FP counted from detections with confidence >= threshold; FN = instances - TP. Total row: counts are summed; its precision/recall_from_counts are pooled (micro), while precision/recall_reported are the class means (macro) reported as overall P/R. TN is not defined for object detection.",
+  "overall_reported": {
+    "P": 0.6786799978923056,
+    "R": 0.6636605432670676,
+    "mAP50": 0.672577691920394,
+    "mAP50_95": 0.4962857721066361
+  }
+}

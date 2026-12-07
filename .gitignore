@@ -1,0 +1,35 @@
+# Dataset (never commit; download with src/download_dataset.py)
+datasets/
+
+# Training outputs
+runs/
+
+# Environments and secrets
+.venv/
+.env
+*.env
+
+# Model weights: ignore all except the final model used for the demo
+*.pt
+!weights/best.pt
+
+# Python / OS / editor clutter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Course documents (assignment + proposal), kept locally only
+docs/
+
+# Markdown notes (keep README.md tracked)
+*.md
+!README.md
+
+demo_outputs/

@@ -10,13 +10,14 @@ dataset (11 classes: player actions, ball, rim, referee, number).
 
 ```
 src/        download_dataset.py, dataset_analysis.py, train.py, compare_runs.py,
-            evaluate.py, demo.py (CLI demo), gui_demo.py (browser demo)
+            evaluate.py, evaluate_extra.py, clip_overlap.py, test_counts.py,
+            demo.py (CLI demo), gui_demo.py (browser demo)
 configs/    training configuration
 weights/    best.pt (final model for the demo)
-demo_images/  5 test-split images for the live demo
+demo_images/  7 test-split images for the live demo (see SOURCES.txt)
 results/    metrics tables, plots, sample predictions
-report/     IEEE report (LaTeX + PDF)
-presentation/  slides (PDF)
+report/     IEEE report (LaTeX source + PDF, written and compiled on Overleaf)
+presentation/  slides (PowerPoint PPTX + PDF)
 ```
 
 The dataset is **not** included. Download it with the script below.
@@ -128,7 +129,7 @@ rare action classes with only 8–9 test instances each: `player-layup` (0.364 �
 Speed (batch 1, 1024 px, FP32, 100 test images, `results/speed.csv`): RTX 5070 12.3 ms
 inference / 15.6 ms total per image (~64 FPS); desktop CPU (Ryzen 7 9800X3D) 128.8 ms
 inference / 132.1 ms total (7.6 FPS), measured with `python src/evaluate_extra.py speed --device cpu`;
-MacBook Air M2 (MPS) 139.4 ms inference / 143.7 ms total (7.0 FPS, 5 demo images), measured with
+MacBook Air M2 (MPS) 139.4 ms inference / 143.7 ms total (7.0 FPS, the 5 demo images 01–05 present on Dec 6), measured with
 `python src/evaluate_extra.py speed --device mps --images demo_images`. On MPS the timer waits for
 the GPU (`torch.mps.synchronize()`), because Ultralytics' own timer does not and would report ~6 ms.
 
@@ -153,7 +154,7 @@ leaked clips, so its full-test score is optimistic.
 ## Demo (MacBook Air M2, live presentation)
 
 The demo runs fully offline: the final model (`weights/best.pt`, YOLOv11m trained at
-1024 px) and five test images (`demo_images/`) are in the repository. There are two ways
+1024 px) and seven test images (`demo_images/`) are in the repository. There are two ways
 to run it: a local browser app (`src/gui_demo.py`, main option) and a command-line script
 (`src/demo.py`, fallback) that prints results in the terminal and opens them in Preview.
 
@@ -165,7 +166,7 @@ git clone <repo-url> && cd <repo-folder>
 source .venv/bin/activate
 pip install ultralytics==8.4.224 gradio==6.33.0   # same versions as the desktop; ultralytics also installs torch with Apple MPS support
 python -c "import torch; print(torch.backends.mps.is_available())"   # expect True
-python src/demo.py --source demo_images/ --no-show                   # check detections on all five images
+python src/demo.py --source demo_images/ --no-show                   # check detections on all seven images
 python src/gui_demo.py                                               # check the browser app opens
 ```
 
@@ -184,7 +185,7 @@ python src/gui_demo.py --device cpu          # if MPS causes problems
 python src/gui_demo.py --port 7861 --no-browser
 ```
 
-- Upload an image, or click one of the five test-set examples from `demo_images/`.
+- Upload an image, or click one of the seven test-set examples from `demo_images/`.
 - The **confidence slider** (default 0.25) re-runs detection when released; NMS IoU is 0.5, as in `demo.py`.
 - The output shows the annotated image and a summary grouped as **Airborne actions**,
   **Ground-contact actions** and **Court objects & officials** with counts, plus the
@@ -201,7 +202,7 @@ If the browser app fails, `src/demo.py` does the same in the terminal:
 ```bash
 source .venv/bin/activate
 python src/demo.py --source demo_images/01_airborne_jump_shot.jpg     # one image
-python src/demo.py --source demo_images/                              # all five images
+python src/demo.py --source demo_images/                              # all seven images
 python src/demo.py --source demo_images/ --conf 0.4                   # fewer, more confident boxes
 python src/demo.py --source demo_images/ --device cpu                 # if MPS causes problems
 ```
@@ -224,21 +225,40 @@ player) and **court objects / officials** (ball, rim, referee, number), saves
 
 ### Demo images
 
-| File | Shows |
-|---|---|
-| `01_airborne_jump_shot.jpg` | jump shot |
-| `02_airborne_layup_shot_block.jpg` | layup contested by a shot block at the rim |
-| `03_airborne_jump_shot_vs_block.jpg` | jump shot vs. shot block |
-| `04_ground_player_fall.jpg` | player on the floor (fall) |
-| `05_ground_screen_dribble.jpg` | screen set on the ball handler (dribble) |
+| File | Shows | Clip also in train? |
+|---|---|---|
+| `01_airborne_jump_shot.jpg` | jump shot | **yes** |
+| `02_airborne_layup_shot_block.jpg` | layup contested by a shot block at the rim | no |
+| `03_airborne_jump_shot_vs_block.jpg` | jump shot vs. shot block | **yes** |
+| `04_ground_player_fall.jpg` | player on the floor (fall) | **yes** |
+| `05_ground_screen_dribble.jpg` | screen set on the ball handler (dribble) | **yes** |
+| `06_unseen_clip_jump_shot_vs_block.jpg` | jump shot vs. shot block, detected correctly | no |
+| `07_unseen_clip_struggle_layup_block.jpg` | layup vs. shot block at the rim, **both predicted as `player`** (struggle case) | no |
 
-All five are from the dataset's **test split** (never used for training or model
+All seven are from the dataset's **test split** (never used for training or model
 selection); sources are listed in `demo_images/SOURCES.txt`.
+
+**Leakage note.** Roboflow split the dataset by frame, not by clip (`results/clip_overlap.csv`,
+written by `python src/clip_overlap.py`). Images 01, 03, 04 and 05 are test frames from the three
+`*-jump-shots` clips that also have frames in train, so the model has seen near-identical frames
+of those plays. Images 02, 06 and 07 come from clips with no frames in train; 06 and 07 were
+added on Dec 8 to show "a clip the model never saw", including a case where it struggles.
 
 ### Backup
 
-Pre-rendered outputs of all five images are in `results/sample_predictions/demo_backup/`.
+Pre-rendered outputs of all seven images are in `results/sample_predictions/demo_backup/`.
 If the live run fails, open those instead.
+
+## Report and slides
+
+The report (`report/`, IEEE format) was written and compiled on Overleaf, and the slides
+(`presentation/`) were made in PowerPoint. Both use only numbers and figures from `results/`.
+Two extra scripts produce results used there (desktop, need the dataset):
+
+```bash
+python src/clip_overlap.py              # clips per split / clips shared with train -> results/clip_overlap.csv (filenames only)
+python src/test_counts.py --device 0    # per-class TP/FP/FN on the test split -> results/test_tp_fp_fn.csv (evaluation only)
+```
 
 ## Dataset license
 
