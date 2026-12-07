@@ -6,8 +6,6 @@ Caner Sivri (5001230018).
 A YOLOv11 detector fine-tuned on the Roboflow `basketball-player-detection-2`
 dataset (11 classes: player actions, ball, rim, referee, number).
 
-> Work in progress. Sections marked TODO are filled in as the project advances.
-
 ## Repository layout
 
 ```
