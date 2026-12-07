@@ -17,6 +17,7 @@
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{xcolor}
 \usepackage{url}
 
@@ -268,7 +269,8 @@ measured reliably.
 \caption{Training configuration and environment.}
 \label{tab:setup}
 \footnotesize
-\begin{tabular}{p{0.34\columnwidth}p{0.56\columnwidth}}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.34\columnwidth}%
+                >{\raggedright\arraybackslash}p{0.56\columnwidth}}
 \toprule
 Item & Setting \\
 \midrule
