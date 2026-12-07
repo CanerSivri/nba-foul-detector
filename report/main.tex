@@ -64,9 +64,8 @@ object detection, YOLO, transfer learning, sports analytics, basketball, class i
 
 Modern basketball officiating relies more and more on video. When a call is disputed,
 the referees stop the game, watch the play again from several angles and decide whether the
-original call stands; competitions such as the EuroLeague also allow head-coach
-challenges that trigger such reviews \todo{optional: add a source for the EuroLeague review
-and challenge procedure}. Each review interrupts the game, and a large part of it is
+original call stands. Some competitions also let teams request such a review, and shortening
+these reviews, with the EuroLeague as the motivating example, is the aim of this project. Each review interrupts the game, and a large part of it is
 spent on simple visual questions: where the players involved are, where the ball and the rim
 are, and whether the contact happened while a player was in the air (for example during a
 shot near the rim) or on the floor.
@@ -136,7 +135,7 @@ the action a player is performing from a single frame.
 
 \subsection{Source and version}
 The data come from the public Roboflow Universe dataset
-\emph{basketball-player-detection-2}~\cite{roboflow2026basketball} (licence CC BY 4.0). It
+\emph{basketball-player-detection-2}~\cite{roboflow2025basketball} (licence CC BY 4.0). It
 contains 1,398 annotated frames from NBA broadcast footage, exported for YOLO training as
 1280$\times$1280 images without augmentation. \textbf{Deviation from the proposal:} the
 proposal referred to version 20 of the dataset. Inspection of the published versions showed
@@ -287,7 +286,8 @@ Software & Python 3.12.10, PyTorch~\cite{paszke2019pytorch} 2.11.0 (CUDA 12.8), 
 GPUs. Training and evaluation were instead run locally on a desktop computer with an NVIDIA RTX
 5070, as permitted by the project guidelines; Colab and Kaggle were kept as a fallback only. The
 RTX 5070 required a PyTorch build with CUDA 12.8 support, which was available for Python 3.12.
-The live demonstration runs on a MacBook Air with an Apple M2 chip.
+The live demonstration runs on a MacBook Air with an Apple M2 chip, using Python 3.12.16,
+PyTorch 2.15.0 and Ultralytics 8.4.224 with the Apple MPS backend.
 
 \subsection{Model selection and evaluation protocol}
 Model selection used only the validation split: the run with the highest validation \mAP{} was
@@ -311,7 +311,8 @@ detected boxes with class names and confidence scores on an input image and save
 and a local browser interface built with Gradio offers the same function interactively. Both
 select the device automatically (CUDA, then Apple MPS, then CPU) and use a confidence threshold
 of 0.25 and an NMS IoU threshold of 0.5 by default. All weights and images are stored locally,
-so the demo works without a network connection.
+so the demo works without a network connection. Both programs were verified on the MacBook with
+Wi-Fi switched off and produced the same detections as on the desktop.
 
 % =====================================================================
 \section{Experiments and Results}
