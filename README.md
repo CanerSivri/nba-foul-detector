@@ -33,7 +33,7 @@ pip install -r requirements.txt
 python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 ```
 
-## Setup: MacBook (Apple Silicon, demo)
+## Setup: MacBook (Apple Silicon)
 
 Inference only, no training. See [Demo](#demo-macbook-air-m2-live-presentation) for the full steps.
 Needs **Python 3.10 or newer** (gradio 6 does not support older versions); the macOS built-in
@@ -151,14 +151,14 @@ The common classes are almost unchanged (player 0.824, referee 0.834, ball 0.583
 the drop is `player-jump-shot` (0.635 → 0.330): 19 of its 25 test instances come from the
 leaked clips, so its full-test score is optimistic.
 
-## Demo (MacBook Air M2, live presentation)
+## Demo (MacBook Air M2)
 
 The demo runs fully offline: the final model (`weights/best.pt`, YOLOv11m trained at
 1024 px) and seven test images (`demo_images/`) are in the repository. There are two ways
 to run it: a local browser app (`src/gui_demo.py`, main option) and a command-line script
 (`src/demo.py`, fallback) that prints results in the terminal and opens them in Preview.
 
-### One-time setup (do this while online, at least two days before the presentation)
+### One-time setup 
 
 ```bash
 git clone <repo-url> && cd <repo-folder>
@@ -171,10 +171,9 @@ python src/gui_demo.py                                               # check the
 ```
 
 Only the installation needs the internet. The demo itself makes no network requests (box
-labels are drawn without downloading a font), verified on the MacBook with Wi-Fi off on Dec 6,
-2026. Test once with Wi-Fi off anyway before the presentation.
+labels are drawn without downloading a font), verified on the MacBook with Wi-Fi off. 
 
-### GUI demo (main option for the presentation)
+### GUI demo 
 
 `src/gui_demo.py` is a small Gradio web app that runs entirely on the laptop:
 
@@ -195,7 +194,7 @@ python src/gui_demo.py --port 7861 --no-browser
 - Options: `--weights` (default `weights/best.pt`), `--device` (default auto: CUDA > MPS > CPU),
   `--examples` (default `demo_images/`), `--port` (default 7860), `--no-browser`.
 
-### Command-line demo (fallback)
+### Command-line demo 
 
 If the browser app fails, `src/demo.py` does the same in the terminal:
 
@@ -247,7 +246,6 @@ added on Dec 8 to show "a clip the model never saw", including a case where it s
 ### Backup
 
 Pre-rendered outputs of all seven images are in `results/sample_predictions/demo_backup/`.
-If the live run fails, open those instead.
 
 ## Report and slides
 
